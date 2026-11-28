@@ -268,6 +268,7 @@ namespace HPCsharp
             }
         }
 
+        // TODO: Need to fix this function, as it's the first usage of SuffixSum.
         private static void RadixSortStableMsdUIntInner_1(uint[] input_array, int first, int length, uint[] tmp_array, int shiftRightAmount, bool outputInTmpArray, int threshold = 256)
         {
             if (length < threshold)
@@ -800,7 +801,7 @@ namespace HPCsharp
             uint[] workBuffer = new uint[arrayToBeSorted.Length];
             int shiftRightAmount = sizeof(uint) * 8 - Log2ofPowerOfTwoRadix;
             // Insertion Sort or Heap Sort could be passed in as another base case since they are both in-place
-            RadixSortStableMsdUIntInner_1(arrayToBeSorted, 0, arrayToBeSorted.Length, workBuffer, shiftRightAmount, false, threshold);
+            RadixSortStableMsdUIntInner(arrayToBeSorted, 0, arrayToBeSorted.Length, workBuffer, shiftRightAmount, false, threshold);
             // The following does not work: Need to figure out how to pass InsertionSort method as an Action
             //RadixSortMsdUIntInner(arrayToBeSorted, 0, arrayToBeSorted.Length, shiftRightAmount, (arr, startIndex, lengthOfArray) => { InsertionSort(arrayToBeSorted, 0, arrayToBeSorted.Length); }, threshold);
             return arrayToBeSorted;
