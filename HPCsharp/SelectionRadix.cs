@@ -484,6 +484,13 @@ namespace HPCsharp
             if (k.Length > arrayToBeSelected.Length)
                 throw new ArgumentException("k array length cannot be greater than the array to be selected length");
             if (k.Length == 0) return Array.Empty<uint>();
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] < 0 || k[i] >= arrayToBeSelected.Length)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and array length - 1");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+            }
             int shiftRightAmount = sizeof(uint) * 8 - Log2ofPowerOfTwoRadix;
             // Insertion Sort or Heap Sort could be passed in as another base case since they are both in-place
             QuantileRadixMsdUIntInner(arrayToBeSelected, start, length, shiftRightAmount, k, 0, k.Length, Array.Sort, threshold);
@@ -510,6 +517,13 @@ namespace HPCsharp
             if (k.Length > arrayToBeSelected.Length)
                 throw new ArgumentException("k array length cannot be greater than the array to be selected length");
             if (k.Length == 0) return Array.Empty<uint>();
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] < 0 || k[i] >= arrayToBeSelected.Length)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and array length - 1");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+            }
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             QuantileRadixMsdUIntInner(arrayToBeSelected, 0, arrayToBeSelected.Length, shiftRightAmount, k, 0, k.Length, Array.Sort, threshold);
             uint[] result = new uint[k.Length];
@@ -538,6 +552,13 @@ namespace HPCsharp
             if (k.Length > arrayToBeSelected.Length)
                 throw new ArgumentException("k array length cannot be greater than the array to be selected length");
             if (k.Length == 0) return Array.Empty<ulong>();
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] < 0 || k[i] >= arrayToBeSelected.Length)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and array length - 1");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+            }
             int shiftRightAmount = (sizeof(ulong) * 8) - Log2ofPowerOfTwoRadix;
             // Insertion Sort or Heap Sort could be passed in as another base case since they are both in-place
             QuantileRadixMsdUIntInner(arrayToBeSelected, start, length, shiftRightAmount, k, 0, k.Length, Array.Sort, threshold);
@@ -564,6 +585,13 @@ namespace HPCsharp
             if (k.Length > arrayToBeSelected.Length)
                 throw new ArgumentException("k array length cannot be greater than the array to be selected length");
             if (k.Length == 0) return Array.Empty<ulong>();
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] < 0 || k[i] >= arrayToBeSelected.Length)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and array length - 1");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+            }
             int shiftRightAmount = (sizeof(ulong) * 8) - Log2ofPowerOfTwoRadix;
             QuantileRadixMsdUIntInner(arrayToBeSelected, 0, arrayToBeSelected.Length, shiftRightAmount, k, 0, k.Length, Array.Sort, threshold);
             ulong[] result = new ulong[k.Length];
