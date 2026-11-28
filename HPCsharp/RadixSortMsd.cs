@@ -225,7 +225,7 @@ namespace HPCsharp
             if (length < threshold)
             {
                 SortMerge(input_array, first, length, tmp_array);
-                if (outputInTmpArray)
+                if (!outputInTmpArray)
                     Array.Copy(tmp_array, first, input_array, first, length);
                 return;
             }
@@ -239,9 +239,9 @@ namespace HPCsharp
             startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
             for (int i = 1; i < PowerOfTwoRadix; i++)
                 startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
-            writeDebug.WriteLine("first = {0}   last = {1}   shiftRightAmount = {2}", first, last, shiftRightAmount);
-            for (int i = 0; i < PowerOfTwoRadix; i++)
-                writeDebug.WriteLine("count[{0}] = {1}", i, startOfBin[i]);
+            //writeDebug.WriteLine("first = {0}   last = {1}   shiftRightAmount = {2}", first, last, shiftRightAmount);
+            //for (int i = 0; i < PowerOfTwoRadix; i++)
+            //    writeDebug.WriteLine("count[{0}] = {1}", i, startOfBin[i]);
 
             for (int current = first; current <= last; current++)
             {
@@ -773,7 +773,7 @@ namespace HPCsharp
         /// <summary>
         /// Stable Radix Sort (Most Significant Digit), not in-place sort.
         /// </summary>
-        /// <param name="arrayToBeSorted">array that is to be sorted in place</param>
+        /// <param name="arrayToBeSorted">array that is to be sorted not in place</param>
         /// <param name="threshold">for array size smaller than threshold Array.Sort will be used instead</param>
         public static uint[] SortRadixStableMsd(this uint[] arrayToBeSorted, Int32 start, Int32 length, Int32 threshold = 1024)
         {
@@ -791,7 +791,7 @@ namespace HPCsharp
         /// <summary>
         /// Stable Radix Sort (Most Significant Digit), not in-place sort.
         /// </summary>
-        /// <param name="arrayToBeSorted">array that is to be sorted in place</param>
+        /// <param name="arrayToBeSorted">array that is to be sorted notin place</param>
         /// <param name="threshold">for array size smaller than threshold Array.Sort will be used instead</param>
         public static uint[] SortRadixStableMsd(this uint[] arrayToBeSorted, Int32 threshold = 1024)
         {
