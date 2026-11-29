@@ -600,12 +600,13 @@ namespace HPCsharp
             return result;
         }
 
+        // outputInTmpArray is sampled at the time of the call to this function.
         private static void SelectionRadixStableNotInPlaceMsdUIntInner(uint[] input_array, int first, int length, uint[] tmp_array, int shiftRightAmount, bool outputInTmpArray, Int32[] k, int kStart, int kLength, int threshold = 256)
         {
             if (length < threshold)
             {
                 SortMerge(input_array, first, length, tmp_array);
-                if (!outputInTmpArray)      // TODO: Need to check is this should be !outputInTmpArray or outputInTmpArray. The current implementation seems to be better with !outputInTmpArray, but need to verify by testing MSD Radix Sort implementation more thoroughly - this implementation is based on it.
+                if (!outputInTmpArray)
                     Array.Copy(tmp_array, first, input_array, first, length);
                 return;
             }
@@ -656,7 +657,7 @@ namespace HPCsharp
         /// Not-in-place Selection single value. k = 0 means the minimum value, k = arrayToBeQuantiled.Length - 1 means the maximum value, and k = arrayToBeQuantiled.Length / 2 means the median value.
         /// Not a stable algorithm. Uses Radix-style algorithm.
         /// </summary>
-        /// <param name="arrayToBeQuantiled">array that is to be quantiled not in place</param>
+        /// <param name="arrayToBeQuantiled">array that is to be selected not in place</param>
         /// <param name="k">index of the desired element to be selected</param>
         /// <param name="threshold">for array size smaller than threshold Merge Sort will be used instead</param>
         public static void SelectionRadixNotInPlace(this uint[] arrayToBeQuantiled, int k, int threshold = 256)
@@ -677,7 +678,7 @@ namespace HPCsharp
         /// Not-in-place Selection with an array of indexes.
         /// A stable algorithm. Uses Radix-style algorithm.
         /// </summary>
-        /// <param name="arrayToBeQuantiled">array that is to be quantiled in place</param>
+        /// <param name="arrayToBeQuantiled">array that is to be selected not in place</param>
         /// <param name="k">array of indexes of the desired elements to be selected by, in ascending order</param>
         /// <param name="threshold">for array size smaller than threshold Merge Sort will be used instead</param>
         public static void SelectionRadixNotInPlace(this uint[] arrayToBeQuantiled, int[] k, Int32 threshold = 256)
@@ -701,6 +702,155 @@ namespace HPCsharp
             uint[] workBuffer = new uint[arrayToBeQuantiled.Length];
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             SelectionRadixStableNotInPlaceMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, workBuffer, shiftRightAmount, false, k, 0, k.Length, threshold);
+        }
+
+        // outputInTmpArray is sampled at the time of the call to this function.
+        // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
+        private static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength, int threshold = 256)
+        {
+            if (length < threshold)
+            {
+                SortMerge(input_array, first, length, output_array);
+                Array.Copy(output_array, first, input_array, first, length);
+                return;
+            }
+            int last = first + length - 1;
+            const uint bitMask = PowerOfTwoRadix - 1;
+
+            var count = HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
+
+            var startOfBin = new int[PowerOfTwoRadix + 1];
+            var endOfBin = new int[PowerOfTwoRadix];
+            startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
+            for (int i = 1; i < PowerOfTwoRadix; i++)
+                startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
+
+            for (int current = first; current <= last; current++)   // Permute
+            {
+                output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
+            }
+            Array.Copy(output_array, first, input_array, first, length);
+
+            if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
+            {
+                if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
+                else shiftRightAmount = 0;
+
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
+                {
+                    // Recurse only into a bin which contains one or more of the k[] elements
+                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                    {
+                        int kNewStart = kIndex++;
+                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
+                        for (; kIndex < (kStart + kLength); kIndex++)
+                        {
+                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                                kNewLength++;
+                            else break;
+                        }
+                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD(input_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], output_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
+                    }
+                }
+            }
+        }
+        // outputInTmpArray is sampled at the time of the call to this function.
+        // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
+        private static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength, int threshold = 256)
+        {
+            if (length < threshold)
+            {
+                SortMerge(input_array, first, length, output_array);
+                return;
+            }
+            int last = first + length - 1;
+            const uint bitMask = PowerOfTwoRadix - 1;
+
+            var count = HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
+
+            var startOfBin = new int[PowerOfTwoRadix + 1];
+            var endOfBin = new int[PowerOfTwoRadix];
+            startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
+            for (int i = 1; i < PowerOfTwoRadix; i++)
+                startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
+
+            for (int current = first; current <= last; current++)   // Permute
+            {
+                output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
+            }
+
+            if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
+            {
+                if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
+                else shiftRightAmount = 0;
+
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
+                {
+                    // Recurse only into a bin which contains one or more of the k[] elements
+                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                    {
+                        int kNewStart = kIndex++;
+                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
+                        for (; kIndex < (kStart + kLength); kIndex++)
+                        {
+                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                                kNewLength++;
+                            else break;
+                        }
+                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD(output_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], input_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
+                    }
+                }
+            }
+        }
+        /// <summary>
+        /// Not-in-place Selection and Partition single value. k = 0 means the minimum value, k = arrayToBeQuantiled.Length - 1 means the maximum value, and k = arrayToBeQuantiled.Length / 2 means the median value.
+        /// Not a stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be selected and partitioned not in place</param>
+        /// <param name="k">index of the desired element to be selected</param>
+        /// <param name="threshold">for array size smaller than threshold Merge Sort will be used instead</param>
+        public static void SelectionAndPartitionRadixNotInPlace(this uint[] arrayToBeQuantiled, int k, int threshold = 256)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k < 0 || k >= arrayToBeQuantiled.Length)
+                throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and the array length minus 1");
+
+            uint[] workBuffer = new uint[arrayToBeQuantiled.Length];
+            int[] kArray = new int[1] { k };
+            int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
+            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, workBuffer, shiftRightAmount, kArray, 0, kArray.Length, threshold);
+        }
+        /// <summary>
+        /// Not-in-place Selection and Partition with an array of indexes.
+        /// A stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be selected and partitioned not in place</param>
+        /// <param name="k">array of indexes of the desired elements to be selected by, in ascending order</param>
+        /// <param name="threshold">for array size smaller than threshold Merge Sort will be used instead</param>
+        public static void SelectionAndPartitionRadixNotInPlace(this uint[] arrayToBeQuantiled, int[] k, Int32 threshold = 256)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (k == null)
+                throw new ArgumentNullException(nameof(k));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k.Length > arrayToBeQuantiled.Length)
+                throw new ArgumentException("k array length cannot be greater than the array to be quantiled length");
+            if (k.Length == 0) return;
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] < 0 || k[i] >= arrayToBeQuantiled.Length)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0 and the array length minus 1");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+            }
+            uint[] workBuffer = new uint[arrayToBeQuantiled.Length];
+            int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
+            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, workBuffer, shiftRightAmount, k, 0, k.Length, threshold);
         }
     }
 
