@@ -345,5 +345,62 @@ namespace HPCsharp
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             SelectionRadixStableNotInPlaceMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, workBuffer, shiftRightAmount, false, k_integers, 0, k_integers.Length, threshold);
         }
+        /// <summary>
+        /// Not-in-place Quantile single value. k = 0.0 means the minimum value, k = 1.0 means the maximum value, and k = 0.5 means the median value.
+        /// Not a stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be quantiled not in place</param>
+        /// <param name="k">quantile value between 0.0 and 1.0</param>
+        /// <param name="threshold">for array size smaller than threshold Merge Sort will be used instead</param>
+        public static uint[] QuantileAndPartitionRadixNotInPlace(this uint[] arrayToBeQuantiled, double k, int threshold = 256)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k is < 0.0 or > 1.0)
+                throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
+
+            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            uint[] outputBuffer = new uint[arrayToBeQuantiled.Length];
+            int[] kArray = new Int32[1] { k_integer };
+            int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
+            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, outputBuffer, shiftRightAmount, kArray, 0, kArray.Length, threshold);
+            return outputBuffer;
+        }
+        /// <summary>
+        /// Not-in-place Quantile with an array of quantiles.
+        /// A stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be quantiled in place</param>
+        /// <param name="k">array of indexes of the desired elements to be quantiled by, in ascending order</param>
+        /// <param name="threshold">for array size smaller than threshold Array.Sort will be used instead of MSD Radix Sort like algorithm</param>
+        public static uint[] QuantileAndPartitionRadixNotInPlace(this uint[] arrayToBeQuantiled, double[] k, Int32 threshold = 256)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (k == null)
+                throw new ArgumentNullException(nameof(k));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k.Length > arrayToBeQuantiled.Length)
+                throw new ArgumentException("k array length cannot be greater than the array to be quantiled length");
+            if (k.Length == 0) return new uint[0];
+            int[] k_integers = new int[k.Length];
+            for (int i = 0; i < k.Length; i++)
+            {
+                if (k[i] is < 0.0 or > 1.0)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
+                if (k[i] is < 0.0 or > 1.0)
+                    throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
+                if (i > 0 && k[i] < k[i - 1])
+                    throw new ArgumentException("k array must be in ascending order");
+                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+            }
+            uint[] outputBuffer = new uint[arrayToBeQuantiled.Length];
+            int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
+            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, outputBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
+            return outputBuffer;
+        }
     }
 }
