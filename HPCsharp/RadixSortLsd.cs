@@ -109,15 +109,17 @@ namespace HPCsharp
             return arrayToBeSorted.SortCountingInPlaceFunc();
         }
 
-        public static int[][] ComputeStartOfBins(int numberOfDigits, int numberOfBins, int[][] count)
+        public static int[][] ComputeStartOfBins(int numberOfDigits, int numberOfBins, int[][] count, int startIndex = 0)
         {
+            if (count == null)
+                throw new ArgumentNullException(nameof(count));
             int[][] startOfBin = new int[numberOfDigits][];
             for (int i = 0; i < numberOfDigits; i++)
                 startOfBin[i] = new int[numberOfBins];
 
             for (int d = 0; d < numberOfDigits; d++)
             {
-                startOfBin[d][0] = 0;
+                startOfBin[d][0] = startIndex;
                 for (int i = 1; i < numberOfBins; i++)
                     startOfBin[d][i] = startOfBin[d][i - 1] + count[d][i - 1];
             }
@@ -200,6 +202,34 @@ namespace HPCsharp
             }
             return inOutArray;
         }
+
+        internal static void SortRadixLsdInner(this uint[] inputArray, int startIndex, int length, uint[] outputArray)
+        {
+            if (inputArray == null)
+                throw new ArgumentNullException(nameof(inputArray));
+            if (outputArray == null)
+                throw new ArgumentNullException(nameof(outputArray));
+            const int bitsPerDigit = 8;
+            int numberOfBins = 1 << bitsPerDigit;
+            int numberOfDigits = (sizeof(uint) * 8 + bitsPerDigit - 1) / bitsPerDigit;
+            int d, endIndex = startIndex + length - 1;
+            uint bitMask = (uint)numberOfBins - 1;
+            int shiftRightAmount = 0;
+
+            int[][] count = HistogramByteComponents(inputArray, startIndex, endIndex);
+            int[][] startOfBin = ComputeStartOfBins(numberOfDigits, numberOfBins, count, startIndex);
+
+            for (d = 0; d < numberOfDigits; d++)
+            {
+                int[] startOfBinLoc = startOfBin[d];
+                for (int current = startIndex; current <= endIndex; current++)
+                    outputArray[startOfBinLoc[(inputArray[current] >> shiftRightAmount) & bitMask]++] = inputArray[current];
+
+                shiftRightAmount += bitsPerDigit;
+                (inputArray, outputArray) = (outputArray, inputArray);
+            }
+        }
+
         /// <summary>
         /// Sort an array of unsigned integers using Radix Sorting algorithm (least significant digit variation - LSD).
         /// This algorithm is not in-place. This algorithm is stable.

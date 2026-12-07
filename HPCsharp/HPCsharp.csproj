@@ -5,10 +5,10 @@
     <Authors>Victor J. Duvanenko</Authors>
     <Company>FooState</Company>
     <Product>HPCsharp</Product>
-    <Description>Parallel high performance cross-platform C#/.NET algorithms. 30+ algorithms with familiar interfaces and examples. Multi-core and data parallel (SIMD/SSE). Open source and free. See project Readme, blog, and videos...</Description>
+    <Description>Parallel high performance cross-platform C#/.NET algorithms. 35+ algorithms with familiar interfaces and examples. Multi-core and data parallel (SIMD/SSE). Open source and free. See project Readme, blog, and videos...</Description>
     <Copyright>© 2018-2026 FooState</Copyright>
     <PackageLicenseUrl></PackageLicenseUrl>
-    <PackageReleaseNotes>Re-enabled QuickSelect family of algorithms.</PackageReleaseNotes>
+    <PackageReleaseNotes>Fixed sequential Not-In-Place  MSD Radix Sort. Implemented MinMax generic algorithm. Implemented Radix Quantile and Partition algorithm. Implemented Radix Selection and Partition algorithm. Implemented Histogram optimized for constant arrays which sped up Radix Selection and Radix Quantile.</PackageReleaseNotes>
     <PackageId>HPCsharp</PackageId>
     <PackageTags>high perfromance algorithms, C#, high performance, high performance computing, HPC, algorithm, algorithms, Linq, parallel, parallel algorithm, sort, sorting, sum, summation, selection, partition</PackageTags>
     <PackageIconUrl>https://foostate.com/images/default_lib_icon_64.png</PackageIconUrl>
@@ -17,9 +17,9 @@
     <PackageProjectUrl>https://github.com/DragonSpit/HPCsharp</PackageProjectUrl>
     <RepositoryUrl>https://github.com/DragonSpit/HPCsharp</RepositoryUrl>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-    <AssemblyVersion>3.19.9</AssemblyVersion>
-    <FileVersion>3.19.9</FileVersion>
-    <Version>3.19.9</Version>
+    <AssemblyVersion>3.19.10</AssemblyVersion>
+    <FileVersion>3.19.10</FileVersion>
+    <Version>3.19.10</Version>
     <Platforms>AnyCPU;x64</Platforms>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <Title>High Performance C#</Title>
