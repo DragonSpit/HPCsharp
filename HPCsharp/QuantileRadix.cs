@@ -4,6 +4,7 @@
 //       Add Python-style Quantile interface where the user specifies the number of quantiles to compute, and the algorithm will compute the corresponding k-th indexes based on the array length and the specified number of quantiles. This will allow users to easily find multiple quantiles without needing to manually calculate the k-th indexes.
 // TODO: QuantileAndPartitionRadixMsdUIntInner could potentially be refactored to become an in-place Radix Selection algorithm, which would not permute all the bins when processing the most-significant digit, but instead only permute the bins that contain the k-th elements. This would make the algorithm more efficient for selection problems, as it would avoid unnecessary permutations of bins that do not contain the desired elements.
 //       The algorithm could be designed to recursively partition only the relevant bins. Unsure if this would work for in-place algorithm.
+// TODO: Add more functions which take an integer k to find values which split the array into k parts.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -145,7 +146,7 @@ namespace HPCsharp
                 throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
             if (k < 0 || k >= arrayToBeQuantiled.Length)
                 throw new ArgumentOutOfRangeException(nameof(k), "k is out of array bounds");
-            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            int k_integer = (int)Math.Round(k * (arrayToBeQuantiled.Length - 1));
             Int32[] kArray = new Int32[1] { k_integer };
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             QuantileAndPartitionRadixMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, shiftRightAmount, kArray, 0, kArray.Length, Array.Sort, threshold);
@@ -172,7 +173,7 @@ namespace HPCsharp
             int endInclusive = start + length - 1;
             if (k < start || k > endInclusive)
                 throw new ArgumentOutOfRangeException(nameof(k), "k is out of start to end bounds");
-            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            int k_integer = (int)Math.Round(k * (arrayToBeQuantiled.Length - 1));
             Int32[] kArray = new Int32[1] { k_integer };
             // Insertion Sort or Heap Sort could be passed in as another base case since they are both in-place
             QuantileAndPartitionRadixMsdUIntInner(arrayToBeQuantiled, start, length, shiftRightAmount, kArray, 0, kArray.Length, Array.Sort, threshold);
@@ -204,7 +205,7 @@ namespace HPCsharp
                     throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
                 if (i > 0 && k[i] < k[i - 1])
                     throw new ArgumentException("k array must be in ascending order");
-                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+                k_integers[i] = (int)Math.Round(k[i] * (arrayToBeQuantiled.Length - 1));
             }
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             QuantileAndPartitionRadixMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, shiftRightAmount, k_integers, 0, k_integers.Length, Array.Sort, threshold);
@@ -240,7 +241,7 @@ namespace HPCsharp
                     throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
                 if (i > 0 && k[i] < k[i - 1])
                     throw new ArgumentException("k array must be in ascending order");
-                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+                k_integers[i] = (int)Math.Round(k[i] * (arrayToBeQuantiled.Length - 1));
             }
             // Insertion Sort or Heap Sort could be passed in as another base case since they are both in-place
             QuantileAndPartitionRadixMsdUIntInner(arrayToBeQuantiled, start, length, shiftRightAmount, k_integers, 0, k_integers.Length, Array.Sort, threshold);
@@ -260,7 +261,7 @@ namespace HPCsharp
             if (k is < 0.0 or > 1.0)
                 throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
 
-            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            int k_integer = (int)Math.Round(k * (arrayToBeQuantiled.Length - 1));
             return SelectRadix(arrayToBeQuantiled, k_integer);
         }
         /// <summary>
@@ -286,8 +287,29 @@ namespace HPCsharp
                     throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
                 if (i > 0 && k[i] < k[i - 1])
                     throw new ArgumentException("k array must be in ascending order");
-                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+                k_integers[i] = (int)Math.Round(k[i] * (arrayToBeQuantiled.Length - 1));
             }
+            return SelectRadix(arrayToBeQuantiled, k_integers);
+        }
+        /// <summary>
+        /// In-place Quantile. k = 2 means find the element which splits the array into two parts, k = 4 find two elements which split the array into four parts (quartiles), and so on.
+        /// Not a stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be quantiled in place</param>
+        /// <param name="k">number of ways to split the array. Value between 2 and array.Length</param>
+        public static uint[] QuantileRadix(this uint[] arrayToBeQuantiled, int k)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k < 2 || k >= arrayToBeQuantiled.Length)
+                throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 2 and array.Length");
+
+            double k_interval = arrayToBeQuantiled.Length / (double)(k - 1);
+            int[] k_integers = new int[k - 1];
+            for (int i = 0; i < k - 1; i++)
+                k_integers[i] = (int)Math.Round((i + 1) * k_interval);
             return SelectRadix(arrayToBeQuantiled, k_integers);
         }
         /// <summary>
@@ -306,7 +328,7 @@ namespace HPCsharp
             if (k is < 0.0 or > 1.0)
                 throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
 
-            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            int k_integer = (int)Math.Round(k * (arrayToBeQuantiled.Length - 1));
             uint[] workBuffer = new uint[arrayToBeQuantiled.Length];
             int[] kArray = new Int32[1] { k_integer };
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
@@ -339,11 +361,40 @@ namespace HPCsharp
                     throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
                 if (i > 0 && k[i] < k[i - 1])
                     throw new ArgumentException("k array must be in ascending order");
-                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+                k_integers[i] = (int)Math.Round(k[i] * (arrayToBeQuantiled.Length - 1));
             }
             uint[] workBuffer = new uint[arrayToBeQuantiled.Length];
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             SelectionRadixStableNotInPlaceMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, workBuffer, shiftRightAmount, false, k_integers, 0, k_integers.Length, threshold);
+        }
+        /// <summary>
+        /// Not-In-place Quantile. k = 2 means find the element which splits the array into two parts, k = 4 find two elements which split the array into four parts (quartiles), and so on.
+        /// Stable algorithm. Uses Radix-style algorithm.
+        /// </summary>
+        /// <param name="arrayToBeQuantiled">array that is to be quantiled in place</param>
+        /// <param name="k">number of ways to split the array. Value between 2 and array.Length</param>
+        /// <param name="threshold">threshold for switching to a different algorithm</param>
+        /// <returns>array of quantile values determined</returns>
+        public static uint[] QuantileRadixNotInPlace(this uint[] arrayToBeQuantiled, int k, int threshold = 1024)
+        {
+            if (arrayToBeQuantiled == null)
+                throw new ArgumentNullException(nameof(arrayToBeQuantiled));
+            if (arrayToBeQuantiled.Length <= 0)
+                throw new ArgumentOutOfRangeException(nameof(arrayToBeQuantiled.Length), "array length is invalid");
+            if (k < 2 || k >= arrayToBeQuantiled.Length)
+                throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 2 and array.Length");
+
+            double k_interval = arrayToBeQuantiled.Length / (double)(k - 1);
+            int[] k_integers = new int[k - 1];
+            for (int i = 0; i < k - 1; i++)
+                k_integers[i] = (int)Math.Round((i + 1) * k_interval);
+            int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
+            uint[] outputBuffer = new uint[arrayToBeQuantiled.Length];
+            SelectionRadixStableNotInPlaceMsdUIntInner(arrayToBeQuantiled, 0, arrayToBeQuantiled.Length, outputBuffer, shiftRightAmount, false, k_integers, 0, k_integers.Length, threshold);
+            uint[] result = new uint[k_integers.Length];
+            for (int i = 0; i < k_integers.Length; i++)
+                result[i] = outputBuffer[k_integers[i]];
+            return result;
         }
         /// <summary>
         /// Not-in-place Quantile single value. k = 0.0 means the minimum value, k = 1.0 means the maximum value, and k = 0.5 means the median value.
@@ -361,7 +412,7 @@ namespace HPCsharp
             if (k is < 0.0 or > 1.0)
                 throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
 
-            int k_integer = (int)(k * (arrayToBeQuantiled.Length - 1));
+            int k_integer = (int)Math.Round(k * (arrayToBeQuantiled.Length - 1));
             uint[] outputBuffer = new uint[arrayToBeQuantiled.Length];
             int[] kArray = new Int32[1] { k_integer };
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
@@ -395,7 +446,7 @@ namespace HPCsharp
                     throw new ArgumentOutOfRangeException(nameof(k), "k is out of bounds. k must be between 0.0 and 1.0");
                 if (i > 0 && k[i] < k[i - 1])
                     throw new ArgumentException("k array must be in ascending order");
-                k_integers[i] = (int)(k[i] * (arrayToBeQuantiled.Length - 1));
+                k_integers[i] = (int)Math.Round(k[i] * (arrayToBeQuantiled.Length - 1));
             }
             uint[] outputBuffer = new uint[arrayToBeQuantiled.Length];
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;

@@ -601,7 +601,7 @@ namespace HPCsharp
         }
 
         // outputInTmpArray is sampled at the time of the call to this function.
-        private static void SelectionRadixStableNotInPlaceMsdUIntInner(uint[] input_array, int first, int length, uint[] tmp_array, int shiftRightAmount, bool outputInTmpArray, Int32[] k, int kStart, int kLength, int threshold = 256)
+        internal static void SelectionRadixStableNotInPlaceMsdUIntInner(uint[] input_array, int first, int length, uint[] tmp_array, int shiftRightAmount, bool outputInTmpArray, Int32[] k, int kStart, int kLength, int threshold = 256)
         {
             if (length < threshold)
             {
@@ -756,7 +756,7 @@ namespace HPCsharp
         }
         // outputInTmpArray is sampled at the time of the call to this function.
         // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
-        private static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength, int threshold = 256)
+        internal static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength, int threshold = 256)
         {
             if (length < threshold)
             {
