@@ -232,6 +232,81 @@ namespace HPCsharp
         }
 
         /// <summary>
+        /// Fully Parallel Radix Sort an array of unsigned integers based on a single digit.
+        /// This algorithm is stable, and is not in-place. Counting portion and permutation are both parallel.
+        /// This method is not only useful for sorting based of Quantile/Partitioning, but also for Paralle MSD Radix Sort.
+        /// </summary>
+        /// <param name="inputArray">array of unsigned integers to be sorted</param>
+        /// <param name="ParallelWorkQuantum">number of array elements each core will process</param>
+        /// <returns>startOfBin</returns>
+        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
+        {
+            const int NumberOfBins = 256;
+            int Log2ofPowerOfTwoRadix = 8;
+            int quanta = (inputArray.Length % ParallelWorkQuantum) == 0 ? (inputArray.Length / ParallelWorkQuantum)
+                                                                        : (inputArray.Length / ParallelWorkQuantum + 1);
+            // Setup de-randomization buffers for writes during the permutation phase
+            const uint BufferDepth = 64;
+            uint[][] bufferDerandomize = new uint[quanta][];
+            int q;
+            for (q = 0; q < quanta; q++)
+                bufferDerandomize[q] = new uint[NumberOfBins * BufferDepth];
+
+            uint[][] bufferIndex = new uint[quanta][];
+            for (q = 0; q < quanta; q++)
+            {
+                bufferIndex[q] = new uint[NumberOfBins];
+                bufferIndex[q][0] = 0;
+                for (int b = 1; b < NumberOfBins; b++)
+                    bufferIndex[q][b] = bufferIndex[q][b - 1] + BufferDepth;
+            }
+            uint[] bufferIndexEnd = new uint[NumberOfBins];
+            bufferIndexEnd[0] = BufferDepth;                            // non-inclusive
+            for (int b = 1; b < NumberOfBins; b++)
+                bufferIndexEnd[b] = bufferIndexEnd[b - 1] + BufferDepth;
+            // End of de-randomization buffers setup
+
+            uint[][] startOfBin = ComputeStartOfBinsPar(inputArray, ParallelWorkQuantum, (uint)quanta, digit);
+            uint[][] startOfBinCopy = new uint[quanta][];
+            for (q = 0; q < quanta; q++)
+                startOfBinCopy[q] = new uint[NumberOfBins];
+            for (q = 0; q < quanta; q++)
+                for (int b = 0; b < NumberOfBins; b++)
+                    startOfBinCopy[q][b] = startOfBin[q][b];
+#if True
+            // The last work item may not have the full parallelWorkQuanta of items to process
+            uint numberOfFullQuantas = (uint)(inputArray.Length / ParallelWorkQuantum);
+            Task[] taskArray = new Task[quanta];
+            for (q = 0; q < numberOfFullQuantas; q++)
+            {
+                uint current = (uint)(q * ParallelWorkQuantum);
+                taskArray[q] = Task.Factory.StartNew((Object obj) => {
+                    CustomData data = obj as CustomData;
+                    uint endIndex = (uint)(data.current + ParallelWorkQuantum);
+
+                    SortRadixDeRandomizedInnerFunction(inputArray, outputArray, startOfBin, bufferIndex, bufferDerandomize, bufferIndexEnd, data, endIndex, BufferDepth, NumberOfBins);
+                },
+                new CustomData() { current = current, q = (uint)q, bitMask = bitMask, shiftRightAmount = shiftRightAmount }
+                );
+            }
+            if (quanta > numberOfFullQuantas)      // last partially filled workQuantum
+            {
+                uint current = (uint)(q * ParallelWorkQuantum);
+                taskArray[q] = Task.Factory.StartNew((Object obj) => {
+                    CustomData data = obj as CustomData;
+                    uint endIndex = (uint)inputArray.Length;
+
+                    SortRadixDeRandomizedInnerFunction(inputArray, outputArray, startOfBin, bufferIndex, bufferDerandomize, bufferIndexEnd, data, endIndex, BufferDepth, NumberOfBins);
+                },
+                new CustomData() { current = current, q = (uint)q, bitMask = bitMask, shiftRightAmount = shiftRightAmount }
+                );
+            }
+            Task.WaitAll(taskArray);    // wait for all work quanta to finish before starting the next pass, as passes have to be done in sequence
+#endif
+            return startOfBinCopy;
+        }
+
+        /// <summary>
         /// Parallel Sort an array of unsigned integers using Radix Sorting algorithm (least significant digit variation - LSD)
         /// The core algorithm is not in-place, but the interface is in-place. This algorithm is stable.
         /// </summary>
