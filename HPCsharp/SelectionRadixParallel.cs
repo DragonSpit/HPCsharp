@@ -288,5 +288,127 @@ namespace HPCsharp
             RadixSelectionParInner2(arrayToBeSelected, tmpArray, 0, arrayToBeSelected.Length, k, parallelThreshold);
             return arrayToBeSelected[k];
         }
+
+        // outputInTmpArray is sampled at the time of the call to this function.
+        // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
+        private static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength, int threshold = 256)
+        {
+            if (length < threshold)
+            {
+                HPCsharp.Algorithm.SortMerge(input_array, first, length, output_array);
+                Array.Copy(output_array, first, input_array, first, length);
+                return;
+            }
+            int last = first + length - 1;
+            const uint bitMask = PowerOfTwoRadix - 1;
+
+            var count = HPCsharp.Algorithm.HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
+
+            var startOfBin = new int[PowerOfTwoRadix + 1];
+            var endOfBin = new int[PowerOfTwoRadix];
+            startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
+            for (int i = 1; i < PowerOfTwoRadix; i++)
+                startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
+
+            for (int current = first; current <= last; current++)   // Permute
+            {
+                output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
+            }
+            Array.Copy(output_array, first, input_array, first, length);
+
+            if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
+            {
+                if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
+                else shiftRightAmount = 0;
+
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
+                {
+                    // Recurse only into a bin which contains one or more of the k[] elements
+                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                    {
+                        int kNewStart = kIndex++;
+                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
+                        for (; kIndex < (kStart + kLength); kIndex++)
+                        {
+                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                                kNewLength++;
+                            else break;
+                        }
+                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(input_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], output_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
+                    }
+                }
+            }
+        }
+        // outputInTmpArray is sampled at the time of the call to this function.
+        // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
+        internal static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength,
+            int threshold = 256, int ParallelWorkQuantum = 64 * 1024)
+        {
+            if (length < threshold)
+            {
+                HPCsharp.Algorithm.SortMerge(input_array, first, length, output_array);
+                return;
+            }
+            int last = first + length - 1;
+#if False
+            uint bitMask = PowerOfTwoRadix - 1;
+
+            var count = HPCsharp.Algorithm.HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
+
+            var startOfBin = new int[PowerOfTwoRadix + 1];
+            var endOfBin = new int[PowerOfTwoRadix];
+            startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
+            for (int i = 1; i < PowerOfTwoRadix; i++)
+                startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
+
+            for (int current = first; current <= last; current++)   // Permute
+            {
+                output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
+            }
+            //Console.WriteLine("input_array.Length = {0}", input_array.Length);
+            //for (int i = 0; i < PowerOfTwoRadix; i++)
+            //    Console.WriteLine("Sequential: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
+#else
+            // Debug idea: Run the sequential code above and compare to the parallel code below.
+            uint digit = sizeof(uint) - 1;
+            uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
+            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
+            // Compute startOfBin and endOfBin.
+            var startOfBin = new int[PowerOfTwoRadix + 1];
+            var endOfBin = new int[PowerOfTwoRadix];
+            // Compute startOfBin and endOfBin from startOfBinQuanta, which contains the starting index of each quanta within each bin - i.e. startOfBin[i] = startOfBinQuanta[0][i] - i.e. starting of quanta 0 within each bin.
+            for (int b = 0; b < startOfBinQuanta[0].Length; b++)
+                startOfBin[b] = (int)startOfBinQuanta[0][b];
+            startOfBin[PowerOfTwoRadix] = -1;         // sentinel
+            for (int b = 0; b < (startOfBinQuanta[0].Length - 1); b++)
+                endOfBin[b] = (int)startOfBinQuanta[0][b + 1];
+            endOfBin[PowerOfTwoRadix - 1] = last + 1;  // endOfBin for the last bin is exclusive, so it is set to last + 1
+            //for (int i = 0; i < PowerOfTwoRadix; i++)
+            //    Console.WriteLine("Parallel: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
+#endif
+            if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
+            {
+                if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
+                else shiftRightAmount = 0;
+
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
+                {
+                    // Recurse only into a bin which contains one or more of the k[] elements
+                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                    {
+                        int kNewStart = kIndex++;
+                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
+                        for (; kIndex < (kStart + kLength); kIndex++)
+                        {
+                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
+                                kNewLength++;
+                            else break;
+                        }
+                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], input_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
+                    }
+                }
+            }
+        }
+
     }
 }
