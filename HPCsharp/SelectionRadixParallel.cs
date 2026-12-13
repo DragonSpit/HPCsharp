@@ -302,6 +302,7 @@ namespace HPCsharp
             }
             int last = first + length - 1;
 #if True
+            // Sequential implementation
             const uint bitMask = PowerOfTwoRadix - 1;
 
             var count = HPCsharp.Algorithm.HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
@@ -317,6 +318,7 @@ namespace HPCsharp
                 output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
             }
 #else
+            // Parallel implementation (does not work yet)
             uint digit = (uint)(shiftRightAmount / 8);
             uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
             uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
@@ -370,6 +372,7 @@ namespace HPCsharp
             }
             int last = first + length - 1;
 #if False
+            // Sequential implementation
             uint bitMask = PowerOfTwoRadix - 1;
 
             var count = HPCsharp.Algorithm.HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
@@ -388,6 +391,7 @@ namespace HPCsharp
             //for (int i = 0; i < PowerOfTwoRadix; i++)
             //    Console.WriteLine("Sequential: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
 #else
+            // Parallel implementation
             uint digit = sizeof(uint) - 1;
             uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
             uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, first, length, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
@@ -410,6 +414,7 @@ namespace HPCsharp
                 else shiftRightAmount = 0;
 
 #if False
+                // Sequential implementation
                 for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
                 {
                     // Recurse only into a bin which contains one or more of the k[] elements
@@ -427,6 +432,7 @@ namespace HPCsharp
                     }
                 }
 #else
+                // Parallel implementation
                 Task[] taskArray = new Task[PowerOfTwoRadix]; // up to this max number of tasks
                 int createdTaskCount = 0;
                 for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)

@@ -40,17 +40,17 @@ namespace HPCsharp
             int shiftRightAmount = (sizeof(uint) * 8) - Log2ofPowerOfTwoRadix;
             uint[] intermediateBuffer = new uint[arrayToBeSorted.Length];
 
-            Stopwatch stopwatch = new Stopwatch();
-            long frequency = Stopwatch.Frequency;
+            //Stopwatch stopwatch = new Stopwatch();
+            //long frequency = Stopwatch.Frequency;
             //Console.WriteLine("  Timer frequency in ticks per second = {0}", frequency);
-            long nanosecPerTick = (1000L * 1000L * 1000L) / frequency;
+            //long nanosecPerTick = (1000L * 1000L * 1000L) / frequency;
             //Console.WriteLine("  Timer is accurate within {0} nanoseconds", nanosecPerTick);
 
-            stopwatch.Restart();
+            //stopwatch.Restart();
             //HPCsharp.Algorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeSorted, 0, arrayToBeSorted.Length, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
             HPCsharp.ParallelAlgorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(arrayToBeSorted, 0, arrayToBeSorted.Length, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
-            stopwatch.Stop();
-            double timeForPartition = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
+            //stopwatch.Stop();
+            //double timeForPartition = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
 #if False
             // Sequential implementation.
             for (int p = 0; p < numPartitions; p++)
@@ -62,7 +62,7 @@ namespace HPCsharp
                 Array.Copy(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
             }
 #else
-            stopwatch.Restart();
+            //stopwatch.Restart();
             // Parallel implementation.
             // Sort each partition in parallel. intermediateBuffer contains the partitioned array.
             Task[] taskArray = new Task[numPartitions];
@@ -80,14 +80,15 @@ namespace HPCsharp
                 );
             }
             Task.WaitAll(taskArray);
-            stopwatch.Stop();
-            double timeForSort = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
+            //stopwatch.Stop();
+            //double timeForSort = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
 
-            stopwatch.Restart();
-            Array.Copy(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
-            stopwatch.Stop();
-            double timeForCopy = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
-            Console.WriteLine("Time for Partition {0} sec\tTime for Sort {1} sec\tTime for Copy {2} sec", timeForPartition, timeForSort, timeForCopy);
+            //stopwatch.Restart();
+            //Array.Copy(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
+            HPCsharp.ParallelAlgorithms.Copy.CopyPar(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
+            //stopwatch.Stop();
+            //double timeForCopy = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
+            //Console.WriteLine("Time for Partition {0} sec\tTime for Sort {1} sec\tTime for Copy {2} sec", timeForPartition, timeForSort, timeForCopy);
 #endif
         }
     }
