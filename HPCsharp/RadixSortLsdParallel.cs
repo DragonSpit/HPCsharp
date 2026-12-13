@@ -92,6 +92,53 @@ namespace HPCsharp
 
             return startOfBin;
         }
+
+        public static uint[][] ComputeStartOfBinsPar(this uint[] inputArray, int start, int length, int workQuanta, uint numberOfQuantas, uint digit)
+        {
+            if (inputArray == null)
+                throw new ArgumentNullException(nameof(inputArray));
+            uint numberOfBins = 256;
+
+            //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, workQuanta, digit);
+            //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, 0, inputArray.Length - 1, workQuanta, digit);
+            uint[][] count = ParallelAlgorithm.HistogramByteComponentsQCPar(inputArray, start, start + length - 1, workQuanta, numberOfQuantas, digit);
+
+            uint[][] startOfBin = new uint[numberOfQuantas][];     // start of bin for each parallel work item
+            for (int q = 0; q < numberOfQuantas; q++)
+                startOfBin[q] = new uint[numberOfBins];
+
+            uint[] sizeOfBin = new uint[numberOfBins];
+
+            // Determine the overall size of each bin, across all work quanta
+            for (uint b = 0; b < numberOfBins; b++)
+            {
+                sizeOfBin[b] = 0;
+                for (int q = 0; q < numberOfQuantas; q++)
+                    sizeOfBin[b] += count[q][b];
+                //Console.WriteLine("ComputeStartOfBins: d = {0}  sizeOfBin[{1}] = {2}", digit, b, sizeOfBin[b]);
+            }
+
+            // Determine starting of bins for work quanta 0
+            startOfBin[0][0] = (uint)start;
+            for (uint b = 1; b < numberOfBins; b++)
+            {
+                startOfBin[0][b] = startOfBin[0][b - 1] + sizeOfBin[b - 1];
+                //startOfBin[0][b] = sizeOfBin[b - 1];
+                //if (digit == 1)
+                //    Console.WriteLine("ComputeStartOfBins: d = {0}  startOfBin[0][{1}] = {2}", digit, b, startOfBin[0][b]);
+            }
+
+            // Determine starting of bins for work quanta 1 thru Q
+            for (uint q = 1; q < numberOfQuantas; q++)
+                for (uint b = 0; b < numberOfBins; b++)
+                {
+                    startOfBin[q][b] = startOfBin[q - 1][b] + count[q - 1][b];
+                    //if (digit == 1)
+                    //    Console.WriteLine("ComputeStartOfBins: d = {0}  sizeOfBin[{1}][{2}] = {3}", digit, q, b, startOfBin[q][b]);
+                }
+
+            return startOfBin;
+        }
         // Permute function with de-randomized write memory accesses
         private static void SortRadixDeRandomizedInnerFunction( uint[] inputArray, uint[] outputArray, uint[][] startOfBin, uint[][] bufferIndex, uint[][] bufferDerandomize, uint[] bufferIndexEnd,
                                                                 CustomData data, uint endIndex, uint BufferDepth, int NumberOfBins)
@@ -102,7 +149,7 @@ namespace HPCsharp
             uint[] startOfBinLoc        = startOfBin[       qLoc];
             uint[] bufferIndexLoc       = bufferIndex[      qLoc];
             uint[] bufferDerandomizeLoc = bufferDerandomize[qLoc];
-            //Console.WriteLine("current = {0}, q = {1}, bitMask = {2}, shiftRightAmount = {3}", currIndex, qLoc, data.bitMask, data.shiftRightAmount);
+            //Console.WriteLine("currIndex = {0}, q = {1}, bitMask = {2}, shiftRightAmount = {3}, endIndex = {4}", data.current, qLoc, data.bitMask, data.shiftRightAmount, endIndex);
             for (uint currIndex = data.current; currIndex < endIndex; currIndex++)
             {
                 uint currDigit = (inputArray[currIndex] & data.bitMask) >> data.shiftRightAmount;
@@ -239,14 +286,14 @@ namespace HPCsharp
         /// <param name="inputArray">array of unsigned integers to be sorted</param>
         /// <param name="ParallelWorkQuantum">number of array elements each core will process</param>
         /// <returns>startOfBin</returns>
-        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
+        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, int start, int length, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
         {
             const int NumberOfBins = 256;
             int Log2ofPowerOfTwoRadix = 8;
-            int quanta = (inputArray.Length % ParallelWorkQuantum) == 0 ? (inputArray.Length / ParallelWorkQuantum)
-                                                                        : (inputArray.Length / ParallelWorkQuantum + 1);
+            int quanta = (length % ParallelWorkQuantum) == 0 ? (length / ParallelWorkQuantum)
+                                                             : (length / ParallelWorkQuantum + 1);
             // Setup de-randomization buffers for writes during the permutation phase
-            const uint BufferDepth = 64;
+            const int BufferDepth = 64;
             uint[][] bufferDerandomize = new uint[quanta][];
             int q;
             for (q = 0; q < quanta; q++)
@@ -822,7 +869,7 @@ namespace HPCsharp
         }
     }
 
-    sealed class CustomData
+    internal sealed class CustomData
     {
         public uint current;
         public uint q;
