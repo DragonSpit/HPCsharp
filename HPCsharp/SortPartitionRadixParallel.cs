@@ -22,7 +22,7 @@ namespace HPCsharp
         /// <param name="arrayToBeSorted">array that is to be quantiled in place</param>
         /// <param name="numPartitions">number of ways to split the array. Value between 2 and array.Length</param>
         /// <param name="threshold">threshold for switching to a different algorithm</param>
-        public static void SortQuantileAndPartitionRadixNotInPlacePar(this uint[] arrayToBeSorted, int numPartitions, int threshold = 256)
+        public static void SortPartitionRadixPar(this uint[] arrayToBeSorted, int numPartitions, int threshold = 256)
         {
             if (arrayToBeSorted == null)
                 throw new ArgumentNullException(nameof(arrayToBeSorted));
@@ -47,49 +47,28 @@ namespace HPCsharp
             //Console.WriteLine("  Timer is accurate within {0} nanoseconds", nanosecPerTick);
 
             //stopwatch.Restart();
-            //HPCsharp.Algorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD(arrayToBeSorted, 0, arrayToBeSorted.Length, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
             HPCsharp.ParallelAlgorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(arrayToBeSorted, 0, arrayToBeSorted.Length, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
             //stopwatch.Stop();
             //double timeForPartition = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
-#if False
-            // Sequential implementation.
-            for (int p = 0; p < numPartitions; p++)
-            {
-                int startIndex = (int)Math.Round(p * k_interval);
-                int endIndex = (int)Math.Round((p + 1) * k_interval);
-                HPCsharp.Algorithm.SortRadixLsdInner(intermediateBuffer, startIndex, endIndex - startIndex, arrayToBeSorted);
-                //Array.Sort(intermediateBuffer, startIndex, endIndex - startIndex);
-                Array.Copy(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
-            }
-#else
             //stopwatch.Restart();
+
             // Parallel implementation.
             // Sort each partition in parallel. intermediateBuffer contains the partitioned array.
-            Task[] taskArray = new Task[numPartitions];
-            for (int p = 0; p < numPartitions; p++)
+            //stopwatch.Restart();
+            Parallel.For(0, numPartitions, (p) =>
             {
                 int startIndex = (int)Math.Round(p * k_interval);
                 int endIndex = (int)Math.Round((p + 1) * k_interval);
-                taskArray[p] = Task.Factory.StartNew((System.Object obj) =>
-                {
-                    CustomDataSortQuantileAndPartitionRadixParallel data = obj as CustomDataSortQuantileAndPartitionRadixParallel;
-
-                    HPCsharp.Algorithm.SortRadixLsdInner(intermediateBuffer, data.startIndex, data.length, arrayToBeSorted);
-                },
-                new CustomDataSortQuantileAndPartitionRadixParallel() { startIndex = startIndex, length = endIndex - startIndex }
-                );
-            }
-            Task.WaitAll(taskArray);
+                HPCsharp.Algorithm.SortRadixLsdInnerConstOptimized(intermediateBuffer, startIndex, endIndex - startIndex, arrayToBeSorted, threshold);
+            });
             //stopwatch.Stop();
             //double timeForSort = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
 
             //stopwatch.Restart();
-            //Array.Copy(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
             HPCsharp.ParallelAlgorithms.Copy.CopyPar(intermediateBuffer, arrayToBeSorted, arrayToBeSorted.Length);
             //stopwatch.Stop();
             //double timeForCopy = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
             //Console.WriteLine("Time for Partition {0} sec\tTime for Sort {1} sec\tTime for Copy {2} sec", timeForPartition, timeForSort, timeForCopy);
-#endif
         }
     }
 }

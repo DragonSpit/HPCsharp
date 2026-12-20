@@ -230,6 +230,51 @@ namespace HPCsharp
             }
         }
 
+        internal static void SortRadixLsdInnerConstOptimized(this uint[] inputArray, int startIndex, int length, uint[] outputArray, int threshold = 256)
+        {
+            if (inputArray == null)
+                throw new ArgumentNullException(nameof(inputArray));
+            if (outputArray == null)
+                throw new ArgumentNullException(nameof(outputArray));
+            if (length < threshold)
+            {
+                HPCsharp.Algorithm.SortMerge(inputArray, startIndex, length, outputArray);
+                return;
+            }
+            const int bitsPerDigit = 8;
+            int numberOfBins = 1 << bitsPerDigit;
+            int numberOfDigits = (sizeof(uint) * 8 + bitsPerDigit - 1) / bitsPerDigit;
+            int d, endIndex = startIndex + length - 1;
+            uint bitMask = (uint)numberOfBins - 1;
+            int shiftRightAmount = 0;
+
+            int[][] count = HistogramByteComponents(inputArray, startIndex, endIndex);
+            int[][] startOfBin = ComputeStartOfBins(numberOfDigits, numberOfBins, count, startIndex);
+
+            for (d = 0; d < numberOfDigits; d++)
+            {
+                int[] startOfBinLoc = startOfBin[d];
+                uint prevDigit = (inputArray[startIndex] >> shiftRightAmount) & bitMask;
+                int index = startOfBinLoc[prevDigit];
+                outputArray[index++] = inputArray[startIndex];
+                for (int current = startIndex + 1; current <= endIndex; current++)
+                {
+                    uint digit = (inputArray[current] >> shiftRightAmount) & bitMask;
+                    if (digit != prevDigit)
+                    {
+                        startOfBinLoc[prevDigit] = index;
+                        index = startOfBinLoc[digit];
+                        prevDigit = digit;
+                    }
+                    outputArray[index++] = inputArray[current];
+                }
+
+                shiftRightAmount += bitsPerDigit;
+                (inputArray, outputArray) = (outputArray, inputArray);
+            }
+        }
+
+
         /// <summary>
         /// Sort an array of unsigned integers using Radix Sorting algorithm (least significant digit variation - LSD).
         /// This algorithm is not in-place. This algorithm is stable.

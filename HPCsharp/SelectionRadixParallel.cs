@@ -317,11 +317,12 @@ namespace HPCsharp
             {
                 output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
             }
+            Array.Copy(output_array, first, input_array, first, length);
 #else
-            // Parallel implementation (does not work yet)
+            // Parallel implementation. Not working yet, but almost there.
             uint digit = (uint)(shiftRightAmount / 8);
-            uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
-            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
+            uint bitMask = (uint)((PowerOfTwoRadix - 1) << shiftRightAmount);  // the following function uses bitMask followed by shiftRight operation to extract the digit from the input_array elements
+            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, first, length, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
             // Compute startOfBin and endOfBin.
             var startOfBin = new int[PowerOfTwoRadix + 1];
             var endOfBin = new int[PowerOfTwoRadix];
@@ -334,14 +335,14 @@ namespace HPCsharp
             endOfBin[PowerOfTwoRadix - 1] = last + 1;  // endOfBin for the last bin is exclusive, so it is set to last + 1
             //for (int i = 0; i < PowerOfTwoRadix; i++)
             //    Console.WriteLine("Parallel: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
+            HPCsharp.ParallelAlgorithms.Copy.CopyPar(output_array, first, input_array, first, length);
 #endif
-            Array.Copy(output_array, first, input_array, first, length);
 
             if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
             {
                 if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
                 else shiftRightAmount = 0;
-
+#if False
                 for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
                 {
                     // Recurse only into a bin which contains one or more of the k[] elements
@@ -358,6 +359,32 @@ namespace HPCsharp
                         SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(input_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], output_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
                     }
                 }
+#else
+                var tasks = new List<Task>(PowerOfTwoRadix);
+                int kEnd = kStart + kLength;
+
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < kEnd; bin++)
+                {
+                    int binStart = startOfBin[bin];
+                    int binEnd = endOfBin[bin];
+
+                    if (binStart < binEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                    {
+                        int kNewStart = kIndex++;
+                        while (kIndex < kEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                        {
+                            kIndex++;
+                        }
+
+                        int length_loc = binEnd - binStart;
+                        int kNewLength = kIndex - kNewStart;
+
+                        tasks.Add(Task.Run(() =>
+                            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, binStart, length_loc, input_array, shiftRightAmount, k, kNewStart, kNewLength)));
+                    }
+                }
+                Task.WaitAll(tasks.ToArray()); // .NET 9+ overload accepts ReadOnlySpan<Task> / List<Task> without .ToArray()
+#endif
             }
         }
         // outputInTmpArray is sampled at the time of the call to this function.
@@ -371,26 +398,7 @@ namespace HPCsharp
                 return;
             }
             int last = first + length - 1;
-#if False
-            // Sequential implementation
-            uint bitMask = PowerOfTwoRadix - 1;
 
-            var count = HPCsharp.Algorithm.HistogramOneByteComponent(input_array, first, last, shiftRightAmount);
-
-            var startOfBin = new int[PowerOfTwoRadix + 1];
-            var endOfBin = new int[PowerOfTwoRadix];
-            startOfBin[0] = endOfBin[0] = first; startOfBin[PowerOfTwoRadix] = -1;         // sentinel
-            for (int i = 1; i < PowerOfTwoRadix; i++)
-                startOfBin[i] = endOfBin[i] = startOfBin[i - 1] + count[i - 1];
-
-            for (int current = first; current <= last; current++)   // Permute
-            {
-                output_array[endOfBin[(input_array[current] >> shiftRightAmount) & bitMask]++] = input_array[current];
-            }
-            //Console.WriteLine("input_array.Length = {0}", input_array.Length);
-            //for (int i = 0; i < PowerOfTwoRadix; i++)
-            //    Console.WriteLine("Sequential: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
-#else
             // Parallel implementation
             uint digit = sizeof(uint) - 1;
             uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
@@ -407,70 +415,38 @@ namespace HPCsharp
             endOfBin[PowerOfTwoRadix - 1] = last + 1;  // endOfBin for the last bin is exclusive, so it is set to last + 1
             //for (int i = 0; i < PowerOfTwoRadix; i++)
             //    Console.WriteLine("Parallel: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
-#endif
+
             if (shiftRightAmount > 0)          // end recursion when all the bits have been processes
             {
                 if (shiftRightAmount >= Log2ofPowerOfTwoRadix) shiftRightAmount -= Log2ofPowerOfTwoRadix;
                 else shiftRightAmount = 0;
 
-#if False
-                // Sequential implementation
-                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
-                {
-                    // Recurse only into a bin which contains one or more of the k[] elements
-                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
-                    {
-                        int kNewStart = kIndex++;
-                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
-                        for (; kIndex < (kStart + kLength); kIndex++)
-                        {
-                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
-                                kNewLength++;
-                            else break;
-                        }
-                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, startOfBin[bin], endOfBin[bin] - startOfBin[bin], input_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
-                    }
-                }
-#else
-                // Parallel implementation
-                Task[] taskArray = new Task[PowerOfTwoRadix]; // up to this max number of tasks
-                int createdTaskCount = 0;
-                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < (kStart + kLength); bin++)
-                {
-                    // Recurse only into a bin which contains one or more of the k[] elements
-                    if (startOfBin[bin] <= endOfBin[bin] && k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
-                    {
-                        int kNewStart = kIndex++;
-                        int kNewLength = 1; // at least one of the k[] elements is in this bin. Determine if more k[] element are in this bin, and pass them into the recursive call for this bin.
-                        for (; kIndex < (kStart + kLength); kIndex++)
-                        {
-                            if (k[kIndex] >= startOfBin[bin] && k[kIndex] < endOfBin[bin])
-                                kNewLength++;
-                            else break;
-                        }
-                        taskArray[createdTaskCount] = Task.Factory.StartNew((Object obj) => {
-                            CustomDataRadixPartitionSort data = obj as CustomDataRadixPartitionSort;
-                            int length = endOfBin[data.bin] - startOfBin[data.bin];
+                var tasks = new List<Task>(PowerOfTwoRadix);
+                int kEnd = kStart + kLength;
 
-                            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, startOfBin[data.bin], length, input_array, shiftRightAmount, k, kNewStart, kNewLength);  // output stays in the output_array for the rest of the recursion
-                        },
-                        new CustomDataRadixPartitionSort() { bin = bin, shiftRightAmount = shiftRightAmount, kNewStart = kNewStart, kNewLength = kNewLength }
-                        );
-                        createdTaskCount++;
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < kEnd; bin++)
+                {
+                    int binStart = startOfBin[bin];
+                    int binEnd = endOfBin[bin];
+
+                    if (binStart < binEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                    {
+                        int kNewStart = kIndex++;
+                        while (kIndex < kEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                        {
+                            kIndex++;
+                        }
+
+                        int length_loc = binEnd - binStart;
+                        int kNewLength = kIndex - kNewStart;
+
+                        tasks.Add(Task.Run(() =>
+                            SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, binStart, length_loc, input_array, shiftRightAmount, k, kNewStart, kNewLength)));
                     }
                 }
-                Array.Resize(ref taskArray, createdTaskCount);  // Resize the task array to the actual number of tasks created, since Task.WaitAll() will throw an exception if the array contains null elements.
-                Task.WaitAll(taskArray);    // wait for all work quanta to finish before starting the next pass, as passes have to be done in sequence
-#endif
+                Task.WaitAll(tasks.ToArray()); // .NET 9+ overload accepts ReadOnlySpan<Task> / List<Task> without .ToArray()
             }
         }
-    }
-    internal sealed class CustomDataRadixPartitionSort
-    {
-        public int bin;
-        public int shiftRightAmount;
-        public int kNewStart;
-        public int kNewLength;
     }
 
 }

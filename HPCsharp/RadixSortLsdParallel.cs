@@ -289,7 +289,6 @@ namespace HPCsharp
         internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, int start, int length, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
         {
             const int NumberOfBins = 256;
-            int Log2ofPowerOfTwoRadix = 8;
             int quanta = (length % ParallelWorkQuantum) == 0 ? (length / ParallelWorkQuantum)
                                                              : (length / ParallelWorkQuantum + 1);
             // Setup de-randomization buffers for writes during the permutation phase
@@ -313,7 +312,7 @@ namespace HPCsharp
                 bufferIndexEnd[b] = bufferIndexEnd[b - 1] + BufferDepth;
             // End of de-randomization buffers setup
 
-            uint[][] startOfBin = ComputeStartOfBinsPar(inputArray, ParallelWorkQuantum, (uint)quanta, digit);
+            uint[][] startOfBin = ComputeStartOfBinsPar(inputArray, start, length, ParallelWorkQuantum, (uint)quanta, digit);
             uint[][] startOfBinCopy = new uint[quanta][];
             for (q = 0; q < quanta; q++)
                 startOfBinCopy[q] = new uint[NumberOfBins];
