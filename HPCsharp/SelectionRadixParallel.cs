@@ -321,8 +321,8 @@ namespace HPCsharp
 #else
             // Parallel implementation. Not working yet, but almost there.
             uint digit = (uint)(shiftRightAmount / 8);
-            uint bitMask = (uint)((PowerOfTwoRadix - 1) << shiftRightAmount);  // the following function uses bitMask followed by shiftRight operation to extract the digit from the input_array elements
-            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, first, length, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
+            uint bitMaskPar = (uint)((PowerOfTwoRadix - 1) << shiftRightAmount);  // the following function uses bitMask followed by shiftRight operation to extract the digit from the input_array elements
+            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, first, length, digit, bitMaskPar, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
             // Compute startOfBin and endOfBin.
             var startOfBin = new int[PowerOfTwoRadix + 1];
             var endOfBin = new int[PowerOfTwoRadix];
@@ -334,7 +334,7 @@ namespace HPCsharp
                 endOfBin[b] = (int)startOfBinQuanta[0][b + 1];
             endOfBin[PowerOfTwoRadix - 1] = last + 1;  // endOfBin for the last bin is exclusive, so it is set to last + 1
             //for (int i = 0; i < PowerOfTwoRadix; i++)
-            //    Console.WriteLine("Parallel: startOfBin[{0}] = {1}, endOfBin[{0}] = {2}", i, startOfBin[i], endOfBin[i]);
+            //    Console.WriteLine("Parallel: startOfBin[{0}] = {1}, endOfBin[{0}] = {2},   startOfBinPar[{0}] = {3}, endOfBinPar[{0}] = {4}", i, startOfBinPar[i], endOfBinPar[i], startOfBinPar[i], endOfBinPar[i]);
             HPCsharp.ParallelAlgorithms.Copy.CopyPar(output_array, first, input_array, first, length);
 #endif
 
@@ -389,20 +389,20 @@ namespace HPCsharp
         }
         // outputInTmpArray is sampled at the time of the call to this function.
         // Only the most significant digit is processed by this function, since permutation will copy all elements into the output_array.
-        internal static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(uint[] input_array, int first, int length, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength,
+        internal static void SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(uint[] input_array, uint[] output_array, int shiftRightAmount, Int32[] k, int kStart, int kLength,
             int threshold = 1024, int ParallelWorkQuantum = 256 * 1024)
         {
-            if (length < threshold)
+            if (input_array.Length < threshold)
             {
-                HPCsharp.Algorithm.SortMerge(input_array, first, length, output_array);
+                HPCsharp.Algorithm.SortMerge(input_array, 0, input_array.Length, output_array);
                 return;
             }
-            int last = first + length - 1;
+            int last = 0 + input_array.Length - 1;
 
             // Parallel implementation
             uint digit = sizeof(uint) - 1;
             uint bitMask = (uint)(PowerOfTwoRadix - 1) << (int)(digit * 8);  // bitMask for the most significant byte
-            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, first, length, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
+            uint[][] startOfBinQuanta = SortRadixBasedOnOneDigitPar(input_array, digit, bitMask, shiftRightAmount, output_array, ParallelWorkQuantum);  // uses bitMask followed by shiftRight operation
             // Compute startOfBin and endOfBin.
             var startOfBin = new int[PowerOfTwoRadix + 1];
             var endOfBin = new int[PowerOfTwoRadix];
@@ -424,6 +424,27 @@ namespace HPCsharp
                 var tasks = new List<Task>(PowerOfTwoRadix);
                 int kEnd = kStart + kLength;
 
+#if True
+                for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < kEnd; bin++)
+                {
+                    int binStart = startOfBin[bin];
+                    int binEnd = endOfBin[bin];
+
+                    if (binStart < binEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                    {
+                        int kNewStart = kIndex++;
+                        while (kIndex < kEnd && k[kIndex] >= binStart && k[kIndex] < binEnd)
+                        {
+                            kIndex++;
+                        }
+
+                        int length_loc = binEnd - binStart;
+                        int kNewLength = kIndex - kNewStart;
+
+                        SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_NotMSD_Par(output_array, binStart, length_loc, input_array, shiftRightAmount, k, kNewStart, kNewLength);
+                    }
+                }
+#else
                 for (int bin = 0, kIndex = kStart; bin < PowerOfTwoRadix && kIndex < kEnd; bin++)
                 {
                     int binStart = startOfBin[bin];
@@ -445,6 +466,7 @@ namespace HPCsharp
                     }
                 }
                 Task.WaitAll(tasks.ToArray()); // .NET 9+ overload accepts ReadOnlySpan<Task> / List<Task> without .ToArray()
+#endif
             }
         }
     }

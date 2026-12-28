@@ -310,12 +310,49 @@ namespace HPCsharp
             return countLeft;
         }
 
+        private static uint[][] HistogramByteComponentsQCParInner_1(uint[] inArray, Int32 l, Int32 r, int workQuanta, uint numberOfQuantas, uint whichByte, int parallelThreshold = 16 * 1024)
+        {
+            const int numberOfBins = 256;
+            uint[][] countLeft = null;
+            uint[][] countRight = null;
+            //Console.WriteLine($"HistogramByteComponentsQCParInner: l = {l}, r = {r}, workQuanta = {workQuanta}, numberOfQuantas = {numberOfQuantas}, whichByte = {whichByte}");
+
+            if ((r - l + 1) <= parallelThreshold)
+                return Algorithm.HistogramByteComponentsAcrossWorkQuantasQC_1(inArray, l, r, workQuanta, numberOfQuantas, whichByte);
+
+            int m = r / 2 + l / 2 + (r % 2 + l % 2) / 2;   // average without overflow
+
+            Parallel.Invoke(
+                () => { countLeft  = HistogramByteComponentsQCParInner_1(inArray, l,     m, workQuanta, numberOfQuantas, whichByte, parallelThreshold); },
+                () => { countRight = HistogramByteComponentsQCParInner_1(inArray, m + 1, r, workQuanta, numberOfQuantas, whichByte, parallelThreshold); }
+            );
+            // Combine left and right results (reduce step), only for workQuantas for which the counts were computed
+            //Console.WriteLine($"Before combining results for quanta {l / workQuanta} to {r / workQuanta}");
+            int startQuanta = l / workQuanta;
+            int   endQuanta = r / workQuanta;
+            for (int i = startQuanta; i <= endQuanta; i++)
+                for (int j = 0; j < numberOfBins; j++)
+                    countLeft[i][j] += countRight[i][j];
+            //Console.WriteLine($"After combining results for quanta {l / workQuanta} to {r / workQuanta}");
+
+            return countLeft;
+        }
+
+
         public static uint[][] HistogramByteComponentsQCPar(uint[] inArray, Int32 l, Int32 r, int workQuanta, uint numberOfQuantas, uint whichByte, int parallelThreshold = 16 * 1024)
         {
             int length = r - l + 1;
             if ((parallelThreshold * Environment.ProcessorCount) < length)
                 parallelThreshold = length / Environment.ProcessorCount;
             return HistogramByteComponentsQCParInner(inArray, l, r, workQuanta, numberOfQuantas, whichByte, parallelThreshold);
+        }
+
+        public static uint[][] HistogramByteComponentsQCPar_1(uint[] inArray, Int32 l, Int32 r, int workQuanta, uint numberOfQuantas, uint whichByte, int parallelThreshold = 16 * 1024)
+        {
+            int length = r - l + 1;
+            if ((parallelThreshold * Environment.ProcessorCount) < length)
+                parallelThreshold = length / Environment.ProcessorCount;
+            return HistogramByteComponentsQCParInner_1(inArray, l, r, workQuanta, numberOfQuantas, whichByte, parallelThreshold);
         }
 
         private static int[][] HistogramByteComponentsQCParInner_2(uint[] inArray, Int32 l, Int32 r, int workQuanta, int numberOfQuantas, uint whichByte, int parallelThreshold = 16 * 1024)

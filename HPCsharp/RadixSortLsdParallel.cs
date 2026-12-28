@@ -93,7 +93,7 @@ namespace HPCsharp
             return startOfBin;
         }
 
-        public static uint[][] ComputeStartOfBinsPar(this uint[] inputArray, int start, int length, int workQuanta, uint numberOfQuantas, uint digit)
+        public static uint[][] ComputeStartOfBinsPar_1(this uint[] inputArray, int workQuanta, uint numberOfQuantas, uint digit)
         {
             if (inputArray == null)
                 throw new ArgumentNullException(nameof(inputArray));
@@ -101,7 +101,7 @@ namespace HPCsharp
 
             //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, workQuanta, digit);
             //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, 0, inputArray.Length - 1, workQuanta, digit);
-            uint[][] count = ParallelAlgorithm.HistogramByteComponentsQCPar(inputArray, start, start + length - 1, workQuanta, numberOfQuantas, digit);
+            uint[][] count = ParallelAlgorithm.HistogramByteComponentsQCPar_1(inputArray, 0, inputArray.Length - 1, workQuanta, numberOfQuantas, digit);
 
             uint[][] startOfBin = new uint[numberOfQuantas][];     // start of bin for each parallel work item
             for (int q = 0; q < numberOfQuantas; q++)
@@ -109,6 +109,57 @@ namespace HPCsharp
 
             uint[] sizeOfBin = new uint[numberOfBins];
 
+            // Determine the overall size of each bin, across all work quanta
+            for (uint b = 0; b < numberOfBins; b++)
+            {
+                sizeOfBin[b] = 0;
+                for (int q = 0; q < numberOfQuantas; q++)
+                    sizeOfBin[b] += count[q][b];
+                //Console.WriteLine("ComputeStartOfBins: d = {0}  sizeOfBin[{1}] = {2}", digit, b, sizeOfBin[b]);
+            }
+
+            // Determine starting of bins for work quanta 0
+            startOfBin[0][0] = 0;
+            for (uint b = 1; b < numberOfBins; b++)
+            {
+                startOfBin[0][b] = startOfBin[0][b - 1] + sizeOfBin[b - 1];
+                //startOfBin[0][b] = sizeOfBin[b - 1];
+                //if (digit == 1)
+                //    Console.WriteLine("ComputeStartOfBins: d = {0}  startOfBin[0][{1}] = {2}", digit, b, startOfBin[0][b]);
+            }
+
+            // Determine starting of bins for work quanta 1 thru Q
+            for (uint q = 1; q < numberOfQuantas; q++)
+                for (uint b = 0; b < numberOfBins; b++)
+                {
+                    startOfBin[q][b] = startOfBin[q - 1][b] + count[q - 1][b];
+                    //if (digit == 1)
+                    //    Console.WriteLine("ComputeStartOfBins: d = {0}  sizeOfBin[{1}][{2}] = {3}", digit, q, b, startOfBin[q][b]);
+                }
+
+            return startOfBin;
+        }
+
+        public static uint[][] ComputeStartOfBinsPar_1(this uint[] inputArray, int start, int length, int workQuanta, uint numberOfQuantas, uint digit)
+        {
+            if (inputArray == null)
+                throw new ArgumentNullException(nameof(inputArray));
+            uint numberOfBins = 256;
+
+            //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, workQuanta, digit);
+            //uint[][] count = Algorithm.HistogramByteComponentsAcrossWorkQuantasQC(inputArray, 0, inputArray.Length - 1, workQuanta, digit);
+            uint[][] count = ParallelAlgorithm.HistogramByteComponentsQCPar_1(inputArray, start, start + length - 1, workQuanta, numberOfQuantas, digit);
+
+            // At this point,count is populated from (l/workQuanta) <= q <= (r/workQuanta) inclusive left index and all bins of the right index.
+
+            uint[][] startOfBin = new uint[numberOfQuantas][];     // start of bin for each parallel work item
+            for (int q = 0; q < numberOfQuantas; q++)
+                startOfBin[q] = new uint[numberOfBins];
+
+            uint[] sizeOfBin = new uint[numberOfBins];
+
+            //int startQ = 0;
+            //int endQ = (start + length - 1) / workQuanta;
             // Determine the overall size of each bin, across all work quanta
             for (uint b = 0; b < numberOfBins; b++)
             {
@@ -128,7 +179,18 @@ namespace HPCsharp
                 //    Console.WriteLine("ComputeStartOfBins: d = {0}  startOfBin[0][{1}] = {2}", digit, b, startOfBin[0][b]);
             }
 
-            // Determine starting of bins for work quanta 1 thru Q
+            // Shift the counts down from (l/workQuanta) <= q <= (r/workQuanta) inclusive to be 0 <= q <= ((r-l)/workQuanta) inclusive
+            //if (startQ > 0)
+            //{
+            //    for (int q = startQ; q <= endQ; q++)
+            //        for (int b = 0; b < numberOfBins; b++)
+            //            count[q - startQ][b] = count[q][b];
+            //    for (int q = endQ - startQ + 1; q < numberOfQuantas; q++)
+            //        for (int b = 0; b < numberOfBins; b++)
+            //            count[q][b] = 0;
+            //}
+
+            // Determine start of bins for work quanta 1 thru Q
             for (uint q = 1; q < numberOfQuantas; q++)
                 for (uint b = 0; b < numberOfBins; b++)
                 {
@@ -286,11 +348,11 @@ namespace HPCsharp
         /// <param name="inputArray">array of unsigned integers to be sorted</param>
         /// <param name="ParallelWorkQuantum">number of array elements each core will process</param>
         /// <returns>startOfBin</returns>
-        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, int start, int length, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
+        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
         {
             const int NumberOfBins = 256;
-            int quanta = (length % ParallelWorkQuantum) == 0 ? (length / ParallelWorkQuantum)
-                                                             : (length / ParallelWorkQuantum + 1);
+            int quanta = (inputArray.Length % ParallelWorkQuantum) == 0 ? (inputArray.Length / ParallelWorkQuantum)
+                                                                        : (inputArray.Length / ParallelWorkQuantum + 1);
             // Setup de-randomization buffers for writes during the permutation phase
             const int BufferDepth = 64;
             uint[][] bufferDerandomize = new uint[quanta][];
@@ -312,7 +374,7 @@ namespace HPCsharp
                 bufferIndexEnd[b] = bufferIndexEnd[b - 1] + BufferDepth;
             // End of de-randomization buffers setup
 
-            uint[][] startOfBin = ComputeStartOfBinsPar(inputArray, start, length, ParallelWorkQuantum, (uint)quanta, digit);
+            uint[][] startOfBin = ComputeStartOfBinsPar(inputArray, ParallelWorkQuantum, (uint)quanta, digit);
             uint[][] startOfBinCopy = new uint[quanta][];
             for (q = 0; q < quanta; q++)
                 startOfBinCopy[q] = new uint[NumberOfBins];
@@ -348,6 +410,89 @@ namespace HPCsharp
                 );
             }
             Task.WaitAll(taskArray);    // wait for all work quanta to finish before starting the next pass, as passes have to be done in sequence
+#endif
+            return startOfBinCopy;
+        }
+
+        /// <summary>
+        /// Fully Parallel Radix Sort an array of unsigned integers based on a single digit.
+        /// This algorithm is stable, and is not in-place. Counting portion and permutation are both parallel.
+        /// This method is not only useful for sorting based of Quantile/Partitioning, but also for Paralle MSD Radix Sort.
+        /// </summary>
+        /// <param name="inputArray">array of unsigned integers to be sorted</param>
+        /// <param name="ParallelWorkQuantum">number of array elements each core will process</param>
+        /// <returns>startOfBin</returns>
+        internal static uint[][] SortRadixBasedOnOneDigitPar(this uint[] inputArray, int start, int length, uint digit, uint bitMask, int shiftRightAmount, uint[] outputArray, int ParallelWorkQuantum = 64 * 1024)
+        {
+            const int NumberOfBins = 256;
+            int quanta = (length % ParallelWorkQuantum) == 0 ? (length / ParallelWorkQuantum)
+                                                             : (length / ParallelWorkQuantum + 1);
+            // Setup de-randomization buffers for writes during the permutation phase
+            const int BufferDepth = 64;
+            uint[][] bufferDerandomize = new uint[quanta][];
+            int q;
+            for (q = 0; q < quanta; q++)
+                bufferDerandomize[q] = new uint[NumberOfBins * BufferDepth];
+
+            uint[][] bufferIndex = new uint[quanta][];
+            for (q = 0; q < quanta; q++)
+            {
+                bufferIndex[q] = new uint[NumberOfBins];
+                bufferIndex[q][0] = 0;
+                for (int b = 1; b < NumberOfBins; b++)
+                    bufferIndex[q][b] = bufferIndex[q][b - 1] + BufferDepth;
+            }
+            uint[] bufferIndexEnd = new uint[NumberOfBins];
+            bufferIndexEnd[0] = BufferDepth;                            // non-inclusive
+            for (int b = 1; b < NumberOfBins; b++)
+                bufferIndexEnd[b] = bufferIndexEnd[b - 1] + BufferDepth;
+            // End of de-randomization buffers setup
+
+            uint[][] startOfBin = ComputeStartOfBinsPar_1(inputArray, start, length, ParallelWorkQuantum, (uint)quanta, digit);
+            uint[][] startOfBinCopy = new uint[quanta][];
+            for (q = 0; q < quanta; q++)
+                startOfBinCopy[q] = new uint[NumberOfBins];
+            for (q = 0; q < quanta; q++)
+                for (int b = 0; b < NumberOfBins; b++)
+                    startOfBinCopy[q][b] = startOfBin[q][b];
+#if False
+            // The last work item may not have the full parallelWorkQuanta of items to process
+            uint numberOfFullQuantas = (uint)(inputArray.Length / ParallelWorkQuantum);
+            Task[] taskArray = new Task[quanta];
+            for (q = 0; q < numberOfFullQuantas; q++)
+            {
+                uint current = (uint)(q * ParallelWorkQuantum);
+                taskArray[q] = Task.Factory.StartNew((Object obj) => {
+                    CustomData data = obj as CustomData;
+                    uint endIndex = (uint)(data.current + ParallelWorkQuantum);
+
+                    SortRadixDeRandomizedInnerFunction(inputArray, outputArray, startOfBin, bufferIndex, bufferDerandomize, bufferIndexEnd, data, endIndex, BufferDepth, NumberOfBins);
+                },
+                new CustomData() { current = current, q = (uint)q, bitMask = bitMask, shiftRightAmount = shiftRightAmount }
+                );
+            }
+            if (quanta > numberOfFullQuantas)      // last partially filled workQuantum
+            {
+                uint current = (uint)(q * ParallelWorkQuantum);
+                taskArray[q] = Task.Factory.StartNew((Object obj) => {
+                    CustomData data = obj as CustomData;
+                    uint endIndex = (uint)inputArray.Length;
+
+                    SortRadixDeRandomizedInnerFunction(inputArray, outputArray, startOfBin, bufferIndex, bufferDerandomize, bufferIndexEnd, data, endIndex, BufferDepth, NumberOfBins);
+                },
+                new CustomData() { current = current, q = (uint)q, bitMask = bitMask, shiftRightAmount = shiftRightAmount }
+                );
+            }
+            Task.WaitAll(taskArray);    // wait for all work quanta to finish before starting the next pass, as passes have to be done in sequence
+#else
+            for (q = 0; q < quanta; q++)
+            {
+                uint current = (uint)(q * ParallelWorkQuantum);
+                uint endIndex = (uint)Math.Min(current + ParallelWorkQuantum, inputArray.Length);
+                SortRadixDeRandomizedInnerFunction(inputArray, outputArray, startOfBin, bufferIndex, bufferDerandomize, bufferIndexEnd,
+                                                   new CustomData() { current = current, q = (uint)q, bitMask = bitMask, shiftRightAmount = shiftRightAmount },
+                                                   endIndex, BufferDepth, NumberOfBins);
+            }
 #endif
             return startOfBinCopy;
         }

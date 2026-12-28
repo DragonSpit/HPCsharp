@@ -588,7 +588,7 @@ namespace HPCsharp
                 return count;
 
             int startQuanta = l / workQuanta;
-            int endQuanta   = r / workQuanta;
+            int   endQuanta = r / workQuanta;
             //Console.WriteLine("HistogramByteComponentsAcrossWorkQuantasQC: startQuanta = {0}, endQuanta = {1}", startQuanta, endQuanta);
             if (startQuanta == endQuanta)       // counting within a single workQuanta, either partial or full
             {
@@ -612,7 +612,6 @@ namespace HPCsharp
                     uint inByte = (inArray[currIndex] >> shiftRightAmount) & mask;
                     count[q][inByte]++;
                 }
-
                 // process endQuanta, which is either partial or full
                 q = endQuanta;
                 for (currIndex = endQuanta * workQuanta; currIndex <= r; currIndex++)
@@ -620,11 +619,10 @@ namespace HPCsharp
                     uint inByte = (inArray[currIndex] >> shiftRightAmount) & mask;
                     count[q][inByte]++;
                 }
-
                 // process full workQuantas > startQuanta and < endQuanta
                 currIndex = (startQuanta + 1) * workQuanta;
                 endQuanta--;
-                for(q = startQuanta + 1; q <= endQuanta; q++)
+                for (q = startQuanta + 1; q <= endQuanta; q++)
                 {
                     for (uint j = 0; j < workQuanta; j++)
                     {
@@ -632,6 +630,48 @@ namespace HPCsharp
                         count[q][inByte]++;
                     }
                 }
+            }
+            return count;
+        }
+
+        // Produces counts for each bin per work quanta, with the left-most dimention being the work-quanta and the right-most dimention being the counts
+        // Works only with a full array, eventhough the l and r parameters are passed in and seem like they should work, but they don't. This is a bug that needs to be fixed. The _2 version below works correctly with l and r parameters.
+        // l is the  left-most index, inclusive
+        // r is the right-most index, inclusive
+        public static uint[][] HistogramByteComponentsAcrossWorkQuantasQC_1(uint[] inArray, Int32 l, Int32 r, int workQuanta, uint numberOfQuantas, uint whichByte)
+        {
+            if (inArray == null)
+                throw new ArgumentNullException(nameof(inArray));
+            const int numberOfBins = 256;
+            const uint mask = 0xff;
+            int shiftRightAmount = (int)(8 * whichByte);
+            //Console.WriteLine("HistogramByteComponentsAcrossWorkQuantasQC: l = {0}, r = {1}, workQuanta = {2}, numberOfQuantas = {3}, whichByte = {4}", l, r, workQuanta, numberOfQuantas, whichByte);
+
+            uint[][] count = new uint[numberOfQuantas][];          // count for each parallel work item
+            for (int i = 0; i < numberOfQuantas; i++)
+                count[i] = new uint[numberOfBins];
+
+            if (l > r)
+                return count;
+
+            int startQuanta = 0;
+            int endQuanta = (r - l + 1) / workQuanta;   // also number of full workQuantas in the range l..r, inclusive
+            //Console.WriteLine("HistogramByteComponentsAcrossWorkQuantasQC: startQuanta = {0}, endQuanta = {1}", startQuanta, endQuanta);
+            int currIndex = l;
+            int q;
+            for (q = startQuanta; q < endQuanta; q++)
+            {
+                for (uint j = 0; j < workQuanta; j++)
+                {
+                    uint inByte = (inArray[currIndex++] >> shiftRightAmount) & mask;
+                    count[q][inByte]++;
+                }
+            }
+            // process endQuanta
+            for (; currIndex <= r; currIndex++)
+            {
+                uint inByte = (inArray[currIndex] >> shiftRightAmount) & mask;
+                count[q][inByte]++;
             }
             return count;
         }

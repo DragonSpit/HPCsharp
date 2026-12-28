@@ -47,7 +47,7 @@ namespace HPCsharp
             //Console.WriteLine("  Timer is accurate within {0} nanoseconds", nanosecPerTick);
 
             //stopwatch.Restart();
-            HPCsharp.ParallelAlgorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(arrayToBeSorted, 0, arrayToBeSorted.Length, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
+            HPCsharp.ParallelAlgorithm.SelectionAndPartitionRadixStableNotInPlaceMsdUIntInner_MSD_Par(arrayToBeSorted, intermediateBuffer, shiftRightAmount, k_integers, 0, k_integers.Length, threshold);
             //stopwatch.Stop();
             //double timeForPartition = stopwatch.ElapsedTicks * nanosecPerTick / 1000000000.0;
             //stopwatch.Restart();
